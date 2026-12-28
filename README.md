@@ -191,3 +191,7 @@ The sign-in and sign-up pages check `/api/health` and show what is wrong. Common
 ## Author
 
 Built by **Anshumaan Singh** · [github.com/AnshumaanSinghh](https://github.com/AnshumaanSinghh)
+
+## License
+
+[MIT](LICENSE)
