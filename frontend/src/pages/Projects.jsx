@@ -3,7 +3,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Plus, Search, FolderKanban, AlertTriangle, ArrowUpRight, ListTodo } from 'lucide-react';
 import api from '../api';
-import { useAuth } from '../context/AuthContext';
 import Tilt from '../components/ui/Tilt';
 import { AvatarStack } from '../components/ui/Avatar';
 import { Empty, Ring, Segmented } from '../components/ui/Bits';
@@ -17,7 +16,6 @@ const SORTS = [
 ];
 
 export default function Projects() {
-  const { isAdmin } = useAuth();
   const navigate = useNavigate();
   const [projects, setProjects] = useState(null);
   const [q, setQ] = useState('');
@@ -43,7 +41,7 @@ export default function Projects() {
           <h1 className="text-3xl sm:text-4xl font-bold">Projects</h1>
           <p className="text-muted mt-1">{projects ? `${projects.length} project${projects.length === 1 ? '' : 's'} you can see` : 'Loading…'}</p>
         </div>
-        {isAdmin && <button type="button" onClick={() => setCreating(true)} className="btn btn-primary self-start"><Plus size={18} /> New project</button>}
+        <button type="button" onClick={() => setCreating(true)} className="btn btn-primary self-start"><Plus size={18} /> New project</button>
       </div>
 
       {projects && projects.length > 0 && (
@@ -61,8 +59,8 @@ export default function Projects() {
       ) : projects.length === 0 ? (
         <div className="card">
           <Empty icon={<FolderKanban size={26} />} title="No projects yet"
-            action={isAdmin && <button type="button" onClick={() => setCreating(true)} className="btn btn-primary"><Plus size={16} /> Create the first project</button>}>
-            {isAdmin ? 'Projects hold your board, team and deadlines. Start with one.' : 'An admin needs to add you to a project. It will appear here as soon as they do.'}
+            action={<button type="button" onClick={() => setCreating(true)} className="btn btn-primary"><Plus size={16} /> Create your first project</button>}>
+            Projects hold your board, team and deadlines. Start your own, or wait to be added to a team’s project.
           </Empty>
         </div>
       ) : shown.length === 0 ? (

@@ -24,9 +24,4 @@ const protect = async (req, res, next) => {
   return next();
 };
 
-const admin = (req, res, next) => {
-  if (req.user && req.user.role === 'Admin') return next();
-  return res.status(403).json({ message: 'Only admins can do that' });
-};
-
-module.exports = { protect, admin };
+module.exports = { protect };

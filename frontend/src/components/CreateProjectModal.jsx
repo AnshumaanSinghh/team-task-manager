@@ -4,6 +4,7 @@ import { FolderPlus } from 'lucide-react';
 import api, { errorMessage } from '../api';
 import Modal from './ui/Modal';
 import MemberPicker from './MemberPicker';
+import { useAuth } from '../context/AuthContext';
 import { PROJECT_COLORS } from '../lib/format';
 
 export function ColorPicker({ value, onChange }) {
@@ -19,6 +20,7 @@ export function ColorPicker({ value, onChange }) {
 }
 
 export default function CreateProjectModal({ onClose, onCreated }) {
+  const { isAdmin } = useAuth();
   const [form, setForm] = useState({ name: '', description: '', color: 'emerald', members: [] });
   const [loading, setLoading] = useState(false);
 
@@ -53,7 +55,7 @@ export default function CreateProjectModal({ onClose, onCreated }) {
         <div>
           <span className="label">Team</span>
           <MemberPicker value={form.members} onChange={(members) => setForm({ ...form, members })} />
-          <p className="text-xs text-subtle mt-2">You are added automatically.</p>
+          <p className="text-xs text-subtle mt-2">You are added automatically.{!isAdmin && ' You can add people you already share a project with.'}</p>
         </div>
         <div className="flex justify-end gap-3 pt-2">
           <button type="button" onClick={onClose} className="btn">Cancel</button>

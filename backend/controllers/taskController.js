@@ -6,7 +6,7 @@ const Notification = require('../models/Notification');
 const User = require('../models/User');
 const { httpError } = require('../lib/http');
 const { escapeRegex, cleanString, cleanTags, cleanSubtasks } = require('../lib/text');
-const { getProjectForUser, getTaskForUser, visibleProjectIds, isAdmin, sameId, isValidId } = require('../lib/access');
+const { getProjectForUser, getTaskForUser, visibleProjectIds, canManageProject, sameId, isValidId } = require('../lib/access');
 const { extractMentions } = require('../lib/mentions');
 const { notify } = require('../lib/notify');
 const { isRealDay, parseQuickTask, localDay, addDays, endOfDay } = require('../lib/nlp');
@@ -15,7 +15,7 @@ const { planFromTemplates, sanitisePlan } = require('../lib/planner');
 const { serializeFocus } = require('./authController');
 
 const DAY = 86400000;
-const ADMIN_FIELDS = ['title', 'description', 'assignedTo', 'deadline', 'priority', 'status', 'order', 'subtasks', 'tags', 'estimate', 'blockedBy'];
+const MANAGER_FIELDS = ['title', 'description', 'assignedTo', 'deadline', 'priority', 'status', 'order', 'subtasks', 'tags', 'estimate', 'blockedBy'];
 const MEMBER_FIELDS = ['status', 'order', 'subtasks'];
 const FIELD_LABELS = { title: 'title', description: 'description', assignedTo: 'assignee', deadline: 'deadline', priority: 'priority', tags: 'tags', estimate: 'estimate', blockedBy: 'blockers' };
 
@@ -132,11 +132,11 @@ function pick(body, fields) {
 
 const createTask = async (req, res) => {
   const body = req.body || {};
-  const project = await getProjectForUser(body.projectId, req.user);
+  const project = await getProjectForUser(body.projectId, req.user, { manage: true });
   if (body.title === undefined) throw httpError(400, 'Title is required');
   if (body.deadline === undefined) throw httpError(400, 'A valid deadline is required');
 
-  const data = await buildTaskData(pick(body, ADMIN_FIELDS), project, null);
+  const data = await buildTaskData(pick(body, MANAGER_FIELDS), project, null);
   if (data.status === 'Completed') {
     await assertUnblocked(data.blockedBy);
     data.completedAt = new Date();
@@ -181,13 +181,13 @@ const getTasks = async (req, res) => {
 
 const updateTask = async (req, res) => {
   const { task, project } = await getTaskForUser(req.params.id, req.user);
-  const admin = isAdmin(req.user);
+  const manager = canManageProject(project, req.user);
   const body = req.body || {};
 
-  const forbidden = Object.keys(body).filter((k) => ADMIN_FIELDS.includes(k) && !MEMBER_FIELDS.includes(k));
-  if (!admin && forbidden.length) throw httpError(403, 'Only admins can edit task details. Members can change status and checklists.');
+  const forbidden = Object.keys(body).filter((k) => MANAGER_FIELDS.includes(k) && !MEMBER_FIELDS.includes(k));
+  if (!manager && forbidden.length) throw httpError(403, 'Only the project creator or an admin can edit task details. Members can change status and checklists.');
 
-  const data = await buildTaskData(pick(body, admin ? ADMIN_FIELDS : MEMBER_FIELDS), project, task);
+  const data = await buildTaskData(pick(body, manager ? MANAGER_FIELDS : MEMBER_FIELDS), project, task);
 
   if (data.status === 'Completed' && task.status !== 'Completed') {
     await assertUnblocked(data.blockedBy ?? task.blockedBy);
@@ -230,7 +230,7 @@ const updateTask = async (req, res) => {
 };
 
 const deleteTask = async (req, res) => {
-  const { task } = await getTaskForUser(req.params.id, req.user);
+  const { task } = await getTaskForUser(req.params.id, req.user, { manage: true });
 
   await Promise.all([
     Task.updateMany({ blockedBy: task._id }, { $pull: { blockedBy: task._id } }),
@@ -375,11 +375,11 @@ const addComment = async (req, res) => {
 };
 
 const deleteComment = async (req, res) => {
-  const { task } = await getTaskForUser(req.params.id, req.user);
+  const { task, project } = await getTaskForUser(req.params.id, req.user);
   if (!isValidId(req.params.commentId)) throw httpError(400, 'Invalid comment id');
   const comment = await Comment.findOne({ _id: req.params.commentId, taskId: task._id });
   if (!comment) throw httpError(404, 'Comment not found');
-  if (!sameId(comment.userId, req.user) && !isAdmin(req.user)) throw httpError(403, 'You can only delete your own comments');
+  if (!sameId(comment.userId, req.user) && !canManageProject(project, req.user)) throw httpError(403, 'You can only delete your own comments');
 
   task.decisionLog = task.decisionLog.filter((d) => !sameId(d.commentId, comment._id));
   await task.save();
@@ -388,7 +388,7 @@ const deleteComment = async (req, res) => {
 };
 
 const toggleDecision = async (req, res) => {
-  const { task } = await getTaskForUser(req.params.id, req.user);
+  const { task } = await getTaskForUser(req.params.id, req.user, { manage: true });
   if (!isValidId(req.params.commentId)) throw httpError(400, 'Invalid comment id');
   const comment = await Comment.findOne({ _id: req.params.commentId, taskId: task._id });
   if (!comment) throw httpError(404, 'Comment not found');
@@ -427,7 +427,7 @@ const aiCreateTask = async (req, res) => {
   const body = req.body || {};
   const text = cleanString(body.prompt, 500);
   if (!text) throw httpError(400, 'Describe the task first');
-  const project = await getProjectForUser(body.projectId, req.user, { populate: true });
+  const project = await getProjectForUser(body.projectId, req.user, { populate: true, manage: true });
 
   const now = new Date();
   const tz = clampTz(body.tzOffset);
@@ -505,7 +505,7 @@ const aiPlan = async (req, res) => {
   const body = req.body || {};
   const text = cleanString(body.prompt, 1000);
   if (!text) throw httpError(400, 'Describe the goal first');
-  const project = await getProjectForUser(body.projectId, req.user);
+  const project = await getProjectForUser(body.projectId, req.user, { manage: true });
 
   let tasks = null;
   let source = 'templates';
@@ -523,7 +523,7 @@ const aiPlan = async (req, res) => {
 
 const bulkCreateTasks = async (req, res) => {
   const body = req.body || {};
-  const project = await getProjectForUser(body.projectId, req.user);
+  const project = await getProjectForUser(body.projectId, req.user, { manage: true });
   const items = Array.isArray(body.tasks) ? body.tasks.slice(0, 15) : [];
   if (!items.length) throw httpError(400, 'Nothing to create');
 

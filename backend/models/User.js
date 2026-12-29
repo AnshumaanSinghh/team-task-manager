@@ -26,6 +26,12 @@ const userSchema = new mongoose.Schema({
     enum: ['Admin', 'Member'],
     default: 'Member'
   },
+  // Set only on the admin who claimed an empty deployment. The unique index makes
+  // MongoDB accept one such account, however many sign-ups race for it.
+  firstAdmin: {
+    type: Boolean,
+    select: false
+  },
   avatar: {
     type: String,
     default: ''
@@ -38,6 +44,8 @@ const userSchema = new mongoose.Schema({
     endsAt: { type: Date, default: null }
   }
 }, { timestamps: true });
+
+userSchema.index({ firstAdmin: 1 }, { unique: true, sparse: true });
 
 // Mongoose 9 does not pass `next` to async hooks: return early instead of calling it.
 userSchema.pre('save', async function () {

@@ -57,8 +57,8 @@ function TitleField({ initial, onSave }) {
   );
 }
 
-export default function TaskDetailsModal({ task, tasks = [], members = [], onClose, onChange, onDelete }) {
-  const { user, isAdmin } = useAuth();
+export default function TaskDetailsModal({ task, tasks = [], members = [], canManage = false, onClose, onChange, onDelete }) {
+  const { user } = useAuth();
   const focus = useFocus();
   const [editingDesc, setEditingDesc] = useState(false);
   const [desc, setDesc] = useState(task.description || '');
@@ -255,7 +255,7 @@ export default function TaskDetailsModal({ task, tasks = [], members = [], onClo
         {/* Main column */}
         <div className="p-5 sm:p-6 space-y-7 lg:max-h-[calc(100vh-150px)] lg:overflow-y-auto scroll-thin">
           <div>
-            {isAdmin ? (
+            {canManage ? (
               <TitleField key={task.title} initial={task.title} onSave={(title) => patch({ title }, 'Title updated')} />
             ) : (
               <h2 className="text-2xl font-bold leading-tight">{task.title}</h2>
@@ -280,7 +280,7 @@ export default function TaskDetailsModal({ task, tasks = [], members = [], onClo
             </div>
           )}
 
-          <Section icon={Pencil} title="Details" right={isAdmin && !editingDesc && <button type="button" onClick={() => { setDesc(task.description || ''); setEditingDesc(true); }} className="text-xs font-semibold text-accent-text hover:underline">Edit</button>}>
+          <Section icon={Pencil} title="Details" right={canManage && !editingDesc && <button type="button" onClick={() => { setDesc(task.description || ''); setEditingDesc(true); }} className="text-xs font-semibold text-accent-text hover:underline">Edit</button>}>
             {editingDesc ? (
               <div className="space-y-2">
                 <textarea value={desc} onChange={(e) => setDesc(e.target.value)} rows={6} maxLength={2000} className="input resize-y" autoFocus placeholder="Context, acceptance criteria, links. Markdown works." />
@@ -304,8 +304,8 @@ export default function TaskDetailsModal({ task, tasks = [], members = [], onClo
                     <span className="absolute left-0 top-3 bottom-3 w-[3px] rounded-full bg-accent" />
                     <div className="prose-task"><ReactMarkdown components={mdComponents}>{linkMentions(d.text)}</ReactMarkdown></div>
                     <div className="flex items-center justify-between mt-2 text-[11px] text-subtle">
-                      <span>Pinned by {d.markedBy?.name || 'an admin'} · {fmtDate(d.markedAt)}</span>
-                      {isAdmin && <button type="button" onClick={() => toggleDecision(d.commentId)} className="flex items-center gap-1 hover:text-fg"><PinOff size={12} /> Unpin</button>}
+                      <span>Pinned by {d.markedBy?.name || 'a teammate'} · {fmtDate(d.markedAt)}</span>
+                      {canManage && <button type="button" onClick={() => toggleDecision(d.commentId)} className="flex items-center gap-1 hover:text-fg"><PinOff size={12} /> Unpin</button>}
                     </div>
                   </motion.div>
                 ))}
@@ -383,12 +383,12 @@ export default function TaskDetailsModal({ task, tasks = [], members = [], onClo
                             {pinned && <span className="chip chip-accent !text-[10px]"><Pin size={10} /> Decision</span>}
                             <div className="flex-1" />
                             <div className="flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                              {isAdmin && (
+                              {canManage && (
                                 <button type="button" onClick={() => toggleDecision(c._id)} className="text-[11px] font-semibold text-muted hover:text-accent-text flex items-center gap-1 px-1.5 py-0.5 rounded">
                                   {pinned ? <><PinOff size={11} /> Unpin</> : <><Pin size={11} /> Mark decision</>}
                                 </button>
                               )}
-                              {(mine || isAdmin) && (
+                              {(mine || canManage) && (
                                 <button type="button" onClick={() => removeComment(c._id)} className="text-muted hover:text-fg p-0.5" aria-label="Delete comment"><Trash2 size={12} /></button>
                               )}
                             </div>
@@ -456,7 +456,7 @@ export default function TaskDetailsModal({ task, tasks = [], members = [], onClo
           )}
 
           <Prop label="Owner">
-            {isAdmin ? (
+            {canManage ? (
               <select value={task.assignedTo?._id || ''} onChange={(e) => patch({ assignedTo: e.target.value || null }, 'Owner updated')} className="input !py-2">
                 <option value="">Unassigned</option>
                 {members.map((m) => <option key={m._id} value={m._id}>{m.name}</option>)}
@@ -467,19 +467,19 @@ export default function TaskDetailsModal({ task, tasks = [], members = [], onClo
           </Prop>
 
           <Prop label="Due date">
-            {isAdmin ? (
+            {canManage ? (
               <input type="date" value={toDateInput(task.deadline)} onChange={(e) => e.target.value && patch({ deadline: toDeadlineISO(e.target.value) }, 'Due date updated')} className="input !py-2 font-mono" />
             ) : <span className="text-sm font-mono">{fmtDate(task.deadline, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</span>}
           </Prop>
 
           <Prop label="Priority">
-            {isAdmin ? (
+            {canManage ? (
               <Segmented id={`prio-${task._id}`} size="sm" value={task.priority} onChange={(priority) => patch({ priority })} options={['Low', 'Medium', 'High']} />
             ) : <PriorityBars priority={task.priority} showLabel />}
           </Prop>
 
           <Prop label="Estimate">
-            {isAdmin ? (
+            {canManage ? (
               <div className="flex flex-wrap gap-1">
                 {ESTIMATES.map((n) => (
                   <button type="button" key={n} onClick={() => patch({ estimate: n })}
@@ -490,13 +490,13 @@ export default function TaskDetailsModal({ task, tasks = [], members = [], onClo
           </Prop>
 
           <Prop label="Tags">
-            {isAdmin ? <TagInput value={task.tags || []} onChange={(tags) => patch({ tags })} suggestions={tagSuggestions} placeholder="Add a tag" />
+            {canManage ? <TagInput value={task.tags || []} onChange={(tags) => patch({ tags })} suggestions={tagSuggestions} placeholder="Add a tag" />
               : task.tags?.length ? <div className="flex flex-wrap gap-1">{task.tags.map((t) => <span key={t} className="chip chip-accent">#{t}</span>)}</div>
                 : <span className="text-sm text-subtle">None</span>}
           </Prop>
 
           <Prop label="Blocked by">
-            {isAdmin ? <BlockerPicker tasks={tasks} value={blockerIds} excludeId={task._id} onChange={(blockedBy) => patch({ blockedBy })} />
+            {canManage ? <BlockerPicker tasks={tasks} value={blockerIds} excludeId={task._id} onChange={(blockedBy) => patch({ blockedBy })} />
               : blockerIds.length ? <ul className="text-sm space-y-1">{tasks.filter((t) => blockerIds.includes(t._id)).map((t) => <li key={t._id} className="flex items-center gap-2"><StatusIcon status={t.status} size={13} /> {t.title}</li>)}</ul>
                 : <span className="text-sm text-subtle">Nothing</span>}
           </Prop>
@@ -507,7 +507,7 @@ export default function TaskDetailsModal({ task, tasks = [], members = [], onClo
             {task.completedAt && <p>Completed {fmtDate(task.completedAt, { month: 'short', day: 'numeric', year: 'numeric' })}</p>}
           </div>
 
-          {isAdmin && <button type="button" onClick={remove} className="btn btn-sm w-full"><Trash2 size={14} /> Delete task</button>}
+          {canManage && <button type="button" onClick={remove} className="btn btn-sm w-full"><Trash2 size={14} /> Delete task</button>}
         </aside>
       </div>
     </Modal>

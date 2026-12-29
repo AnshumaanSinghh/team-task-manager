@@ -17,8 +17,8 @@ const GROUPS = [
   {
     title: 'On a project',
     rows: [
-      [['N'], 'New task (admins)'],
-      [['Q'], 'Quick add (admins)'],
+      [['N'], 'New task (if you manage the project)'],
+      [['Q'], 'Quick add (if you manage the project)'],
       [['/'], 'Search tasks'],
       [['1'], 'Board view'],
       [['2'], 'List view'],

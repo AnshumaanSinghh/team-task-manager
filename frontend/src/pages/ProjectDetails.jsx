@@ -11,7 +11,7 @@ import { useAuth } from '../context/AuthContext';
 import { useFocus } from '../context/FocusContext';
 import { useHotkeys } from '../lib/useHotkeys';
 import { celebrate } from '../lib/confetti';
-import { COLUMNS, PROJECT_COLORS, byOrder, downloadCsv, fmtDate, isMine, openBlockers, taskOrder } from '../lib/format';
+import { COLUMNS, PROJECT_COLORS, byOrder, canManageProject, downloadCsv, fmtDate, isMine, openBlockers, taskOrder } from '../lib/format';
 import { AvatarStack } from '../components/ui/Avatar';
 import { PriorityBars, Segmented } from '../components/ui/Bits';
 import KanbanBoard from '../components/board/KanbanBoard';
@@ -44,7 +44,7 @@ export default function ProjectDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const { user, isAdmin } = useAuth();
+  const { user } = useAuth();
   const { focus } = useFocus();
 
   const [project, setProject] = useState(null);
@@ -132,6 +132,7 @@ export default function ProjectDetails() {
   };
 
   const members = project?.members || [];
+  const canManage = canManageProject(project, user);
   const allTags = useMemo(() => [...new Set((tasks || []).flatMap((t) => t.tags || []))].sort(), [tasks]);
 
   const filtered = useMemo(() => (tasks || []).filter((t) => {
@@ -230,8 +231,8 @@ export default function ProjectDetails() {
   };
 
   useHotkeys({
-    n: () => isAdmin && openCreate(),
-    q: () => isAdmin && quickRef.current?.focus(),
+    n: () => canManage && openCreate(),
+    q: () => canManage && quickRef.current?.focus(),
     '/': () => searchRef.current?.focus(),
     1: () => setView('board'),
     2: () => setView('list'),
@@ -274,15 +275,15 @@ export default function ProjectDetails() {
           <button type="button" onClick={() => setModal('standup')} className="btn btn-sm"><Coffee size={14} /> Standup</button>
           <button type="button" onClick={() => setModal('playback')} className="btn btn-sm"><History size={14} /> Playback</button>
           <button type="button" onClick={exportCsv} className="btn btn-sm"><Download size={14} /> CSV</button>
-          {isAdmin && <button type="button" onClick={() => setModal('share')} className="btn btn-sm"><Share2 size={14} /> Share</button>}
-          {isAdmin && <button type="button" onClick={() => setModal('settings')} className="btn btn-sm btn-icon" aria-label="Project settings" title="Settings"><Settings2 size={15} /></button>}
-          {isAdmin && <button type="button" onClick={() => setModal('planner')} className="btn btn-sm btn-invert"><Wand2 size={14} /> AI Planner</button>}
-          {isAdmin && <button type="button" onClick={() => openCreate()} className="btn btn-sm btn-primary"><Plus size={15} /> New task</button>}
+          {canManage && <button type="button" onClick={() => setModal('share')} className="btn btn-sm"><Share2 size={14} /> Share</button>}
+          {canManage && <button type="button" onClick={() => setModal('settings')} className="btn btn-sm btn-icon" aria-label="Project settings" title="Settings"><Settings2 size={15} /></button>}
+          {canManage && <button type="button" onClick={() => setModal('planner')} className="btn btn-sm btn-invert"><Wand2 size={14} /> AI Planner</button>}
+          {canManage && <button type="button" onClick={() => openCreate()} className="btn btn-sm btn-primary"><Plus size={15} /> New task</button>}
         </div>
       </div>
 
       {/* Quick add */}
-      {isAdmin && (
+      {canManage && (
         <form onSubmit={submitQuick} className="relative mb-5 group">
           <Zap size={17} className={`absolute left-4 top-1/2 -translate-y-1/2 transition-colors ${quick ? 'text-accent' : 'text-subtle'}`} />
           <input ref={quickRef} value={quick} onChange={(e) => setQuick(e.target.value)} disabled={quickBusy} maxLength={500}
@@ -332,7 +333,7 @@ export default function ProjectDetails() {
             <motion.div key={view} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.22 }}>
               {view === 'board' && (
                 <KanbanBoard tasks={filtered} allTasks={tasks} wipLimits={project.wipLimits} focusTaskId={focus?.task?._id}
-                  onDragStart={() => { dragging.current = true; }} onDragEnd={onDragEnd} onOpen={openTask} onAdd={openCreate} canAdd={isAdmin} />
+                  onDragStart={() => { dragging.current = true; }} onDragEnd={onDragEnd} onOpen={openTask} onAdd={openCreate} canAdd={canManage} />
               )}
               {view === 'list' && <ListView tasks={filtered} allTasks={tasks} onOpen={openTask} onStatus={(t, s) => moveTask(t, s)} />}
               {view === 'calendar' && <CalendarView tasks={filtered} onOpen={openTask} />}
@@ -369,7 +370,7 @@ export default function ProjectDetails() {
 
       <AnimatePresence>
         {selected && (
-          <TaskDetailsModal key={selected._id} task={selected} tasks={tasks} members={members} onClose={closeTask}
+          <TaskDetailsModal key={selected._id} task={selected} tasks={tasks} members={members} canManage={canManage} onClose={closeTask}
             onChange={upsert} onDelete={(tid) => { setTasks((ts) => ts.filter((t) => t._id !== tid)); closeTask(); setPulseKey((k) => k + 1); }} />
         )}
         {modal === 'create' && (

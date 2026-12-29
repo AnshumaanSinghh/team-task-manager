@@ -9,6 +9,7 @@ const URI = process.env.TEST_MONGO_URI;
 test('API end to end', { skip: !URI && 'set TEST_MONGO_URI to run' }, async (t) => {
   process.env.MONGO_URI = URI;
   process.env.JWT_SECRET = 'test-secret';
+  delete process.env.ALLOW_ADMIN_SIGNUP;
   const mongoose = require('mongoose');
   const app = require('../server');
   const User = require('../models/User');
@@ -64,13 +65,10 @@ test('API end to end', { skip: !URI && 'set TEST_MONGO_URI to run' }, async (t) 
   console.error = logError;
   assert.equal(outage.status, 500);
 
-  // Admin sign-up can be closed once an admin exists; member sign-up stays open
-  process.env.ALLOW_ADMIN_SIGNUP = 'false';
+  // Admin sign-up is closed by default once an account exists (see access.test.js)
   assert.equal((await call('POST', '/auth/signup', null, { name: 'Eve', email: 'eve@test.dev', password: 'secret12', role: 'Admin' })).status, 403);
-  delete process.env.ALLOW_ADMIN_SIGNUP;
 
   // ---------- projects & access control
-  assert.equal((await call('POST', '/projects', mem.token, { name: 'X', description: 'Y' })).status, 403);
   const project = ok(await call('POST', '/projects', admin.token, { name: 'Website', description: 'Relaunch', members: [mem._id], wipLimits: { inProgress: 2 } }), 201);
   assert.equal(project.members.length, 2);
   assert.equal(project.wipLimits.inProgress, 2);

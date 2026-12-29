@@ -6,7 +6,8 @@ TASKFLOW: PROJECT SUMMARY & DIFFERENTIATORS (v3)
 - JWT authentication, bcrypt hashing, rate-limited sign in and sign up.
 - Role-based access control enforced on the server for every project, task,
   comment, activity, pulse, playback and standup endpoint (members only see
-  projects they belong to; only admins edit task details).
+  projects they belong to and manage only the ones they created; admins manage
+  everything, and public sign-up cannot create admins by default).
 - Four-column Kanban (To Do, In Progress, In Review, Completed) with drag and
   drop ordering that persists, plus a sortable List view and a month Calendar.
 - Dashboard: team velocity (14 days), completion ring, status and priority
@@ -44,7 +45,7 @@ and a circular theme reveal (View Transitions API). Respects reduced motion.
 4. QUALITY
 --------------------------------------------------
 - Backend unit tests (parser, mentions, pulse, standup, planner) and an
-  end-to-end API test against a real MongoDB (node:test).
+  end-to-end API and access-control tests against a real MongoDB (node:test).
 - Frontend lint clean (ESLint + React Hooks rules), production build verified.
 - Demo seed script: npm run seed.
 

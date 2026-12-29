@@ -49,11 +49,13 @@ Black, green and white UI with 3D press buttons, tilt cards, page transitions an
 
 | | Admin | Member |
 |---|---|---|
-| See projects | All projects | Projects they belong to |
-| Create, edit, delete projects and tasks | Yes | No |
+| See projects | All projects | Projects they created or were added to |
+| Create projects | Yes | Yes |
+| Edit and delete projects and tasks, Quick Add, AI Planner, pin decisions, share links | Every project | Only projects they created |
 | Move tasks, tick checklists, comment, focus, kudos | Yes | Yes, in their projects |
-| Quick Add and AI Planner | Yes | No |
-| Pin decisions, manage share links | Yes | No |
+| Add people to a project | Anyone | People they already share a project with |
+
+**Who becomes an Admin.** The first account created on an empty database can choose the Admin role. After that every sign-up is a Member, unless the API runs with `ALLOW_ADMIN_SIGNUP=true`. To add another admin, set that variable, let them sign up, then remove it, or change `role` to `Admin` on their document in the `users` collection.
 
 Every project, task, comment, activity, pulse, playback and standup endpoint checks project membership on the server, not just in the UI.
 
@@ -97,7 +99,7 @@ To use MongoDB Atlas or a different database locally, copy `backend/.env.example
 | `NODE_ENV` | No | Set `production` on your host |
 | `PORT` | No | Default `5000` |
 | `CORS_ORIGINS` | No | Comma-separated allowed origins. Default allows all. |
-| `ALLOW_ADMIN_SIGNUP` | No | Set to `false` to stop new sign-ups from choosing the Admin role once an admin exists. By default anyone who can reach the sign-up page can become an Admin, and admins see every project. |
+| `ALLOW_ADMIN_SIGNUP` | No | Off by default: only the first account of an empty database can be an Admin. `true` lets anyone who can reach the sign-up page become one, and admins see and can delete every project, so switch it off again after use. |
 | `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY` | No | Enable AI refinement for Quick Add and the AI Planner |
 | `GROQ_MODEL`, `GEMINI_MODEL`, `OPENROUTER_MODEL` | No | Override the default models: `openai/gpt-oss-20b`, `gemini-3.5-flash-lite`, `openrouter/free` |
 
@@ -110,12 +112,12 @@ Secrets belong in your host's environment settings or a local `.env`, never in t
 | Command | What it does |
 |---|---|
 | `npm run dev` | API and frontend together |
-| `npm test` | Backend unit tests, plus the API end-to-end test when `TEST_MONGO_URI` is set |
+| `npm test` | Backend unit tests, plus the API end-to-end and access-control tests when `TEST_MONGO_URI` is set |
 | `npm run lint` | ESLint for the frontend |
 | `npm run build` | Production build of the frontend |
 | `npm run seed` | Demo data (refuses to run with `NODE_ENV=production` unless `--yes` is passed) |
 
-Run the full API test against a throwaway database (it is dropped afterwards):
+Run the full API test against a throwaway database. That database, and a second one named with the suffix `_access`, are dropped afterwards:
 
 ```bash
 TEST_MONGO_URI=mongodb://127.0.0.1:27017/taskflow_test npm test
@@ -123,9 +125,9 @@ TEST_MONGO_URI=mongodb://127.0.0.1:27017/taskflow_test npm test
 
 ## API overview
 
-All routes are under `/api`. Everything except sign up, sign in, health and public boards needs `Authorization: Bearer <token>`.
+All routes are under `/api`. Everything except sign up, its options, sign in, health and public boards needs `Authorization: Bearer <token>`.
 
-**Auth** · `POST /auth/signup` · `POST /auth/login` · `GET /auth/me` · `GET /auth/users`
+**Auth** · `POST /auth/signup` · `GET /auth/signup-options` · `POST /auth/login` · `GET /auth/me` · `GET /auth/users`
 
 **Projects** · `GET /projects` (with task stats) · `POST /projects` · `GET/PUT/DELETE /projects/:id` · `GET /projects/:id/activity` · `GET /projects/:id/pulse` · `GET /projects/:id/playback-highlights` · `GET /projects/:id/standup?hours=24` · `POST/DELETE /projects/:id/share` · `GET /projects/public/:shareId`
 
@@ -146,7 +148,7 @@ team-task-manager/
 │   ├── models/          User, Project, Task, Comment, Activity, Notification
 │   ├── routes/
 │   ├── scripts/seed.js
-│   ├── test/            unit tests + end-to-end API test
+│   ├── test/            unit tests + end-to-end API and access-control tests
 │   └── server.js
 ├── frontend/
 │   └── src/
@@ -187,6 +189,7 @@ The sign-in and sign-up pages check `/api/health` and show what is wrong. Common
 | *Could not reach MongoDB in time* | Allow `0.0.0.0/0` in Atlas *Network Access*. |
 | *MongoDB rejected the username or password* | Fix the user or password in `MONGO_URI` (URL-encode special characters). |
 | *Set JWT_SECRET* | Add `JWT_SECRET` to the API environment and redeploy. |
+| *Admin sign-up is closed* | Expected once any account exists. See [Roles](#roles) for adding an admin. |
 | *Too many attempts* | 20 failed sign-in or sign-up attempts from one network in 15 minutes. Wait, then try again. Successful sign-ins never count. |
 
 ## Author

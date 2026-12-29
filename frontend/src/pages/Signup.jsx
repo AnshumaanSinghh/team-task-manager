@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { User, Mail, Lock, ArrowRight, Shield, UserRound } from 'lucide-react';
+import api from '../api';
 import { useAuth } from '../context/AuthContext';
 import AuthShell, { Field } from '../components/AuthShell';
 import { Segmented } from '../components/ui/Bits';
@@ -8,7 +9,21 @@ import { Segmented } from '../components/ui/Bits';
 export default function Signup() {
   const { signup } = useAuth();
   const [form, setForm] = useState({ name: '', email: '', password: '', role: 'Member' });
+  const [options, setOptions] = useState({ adminSignup: false, firstAdmin: false });
   const [loading, setLoading] = useState(false);
+
+  // Offer the Admin role only when the server would accept it. On any error the
+  // form stays a plain Member sign-up.
+  useEffect(() => {
+    let alive = true;
+    api.get('/auth/signup-options').then(({ data }) => {
+      if (!alive || !data?.adminSignup) return;
+      setOptions({ adminSignup: true, firstAdmin: Boolean(data.firstAdmin) });
+      if (data.firstAdmin) setForm((f) => ({ ...f, role: 'Admin' }));
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const strength = Math.min(4, [/.{8,}/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((r) => r.test(form.password)).length);
@@ -38,14 +53,16 @@ export default function Signup() {
             <span key={i} className="h-1 flex-1 rounded-full transition-colors duration-300" style={{ background: i < strength ? 'var(--accent)' : 'var(--line)' }} />
           ))}
         </div>
-        <div>
+        {options.adminSignup && <div>
           <span className="label">Role</span>
           <Segmented id="role" value={form.role} onChange={(role) => setForm((f) => ({ ...f, role }))} className="w-full [&>button]:flex-1 [&>button]:justify-center"
             options={[{ value: 'Member', label: 'Member', icon: <UserRound size={14} /> }, { value: 'Admin', label: 'Admin', icon: <Shield size={14} /> }]} />
           <p className="text-xs text-subtle mt-2">
-            {form.role === 'Admin' ? 'Admins create projects, plan work, assign tasks and manage members.' : 'Members move their tasks, tick checklists, comment and log focus time.'}
+            {form.role === 'Admin' ? 'Admins see and manage every project and everyone in this workspace.' : 'Members create and manage their own projects, and work on the ones they are added to.'}
+            {options.firstAdmin && ' This workspace is new: only its first account can be an Admin.'}
           </p>
-        </div>
+        </div>}
+        {!options.adminSignup && <p className="text-xs text-subtle">Create your own projects right away, and join the ones you are added to.</p>}
         <button type="submit" disabled={loading} className="btn btn-primary btn-lg w-full !mt-6">
           {loading ? <span className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin" /> : <>Create account <ArrowRight size={18} /></>}
         </button>

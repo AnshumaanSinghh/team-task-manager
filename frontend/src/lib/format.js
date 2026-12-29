@@ -106,6 +106,10 @@ export const openBlockers = (task, tasks) => {
 
 export const isMine = (task, user) => String(task.assignedTo?._id || task.assignedTo || '') === String(user?._id);
 
+// Same rule as the API: admins manage every project, members the ones they created.
+export const canManageProject = (project, user) =>
+  user?.role === 'Admin' || Boolean(project?.createdBy && user && String(project.createdBy._id || project.createdBy) === String(user._id));
+
 export function downloadCsv(filename, rows) {
   // A leading = + - @ would run as a formula in Excel or Sheets, so mark it as text.
   const safe = (v) => (typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : String(v ?? ''));

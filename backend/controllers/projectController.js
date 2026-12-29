@@ -8,18 +8,18 @@ const Notification = require('../models/Notification');
 const User = require('../models/User');
 const { httpError } = require('../lib/http');
 const { cleanString } = require('../lib/text');
-const { getProjectForUser, isAdmin, sameId, isValidIdList } = require('../lib/access');
+const { getProjectForUser, isAdmin, sameId, isValidIdList, directoryFilter } = require('../lib/access');
 const { computePulse } = require('../lib/pulse');
 const { buildStandup } = require('../lib/standup');
 const { notify } = require('../lib/notify');
 
 const populateProject = (query) => query.populate('members', 'name email role').populate('createdBy', 'name');
 
-async function validMemberIds(ids) {
+async function validMemberIds(ids, user) {
   if (!Array.isArray(ids)) return [];
   const unique = [...new Set(ids.map(String))];
   if (!isValidIdList(unique)) throw httpError(400, 'Invalid member id');
-  const users = await User.find({ _id: { $in: unique } }).select('_id');
+  const users = await User.find({ $and: [{ _id: { $in: unique } }, await directoryFilter(user)] }).select('_id');
   return users.map((u) => String(u._id));
 }
 
@@ -57,7 +57,7 @@ const createProject = async (req, res) => {
   const description = cleanString(req.body?.description, 500);
   if (!name || !description) throw httpError(400, 'Project name and description are required');
 
-  const memberIds = await validMemberIds(req.body?.members || []);
+  const memberIds = await validMemberIds(req.body?.members || [], req.user);
   if (!memberIds.includes(String(req.user._id))) memberIds.push(String(req.user._id));
 
   const color = PROJECT_COLORS.includes(req.body?.color) ? req.body.color : PROJECT_COLORS[Math.floor(Math.random() * PROJECT_COLORS.length)];
@@ -106,7 +106,7 @@ const getProjectById = async (req, res) => {
 };
 
 const updateProject = async (req, res) => {
-  const project = await getProjectForUser(req.params.id, req.user);
+  const project = await getProjectForUser(req.params.id, req.user, { manage: true });
   const body = req.body || {};
   const changed = [];
 
@@ -132,7 +132,7 @@ const updateProject = async (req, res) => {
   let added = [];
   let removed = [];
   if (body.members !== undefined) {
-    const next = await validMemberIds(body.members);
+    const next = await validMemberIds(body.members, req.user);
     const creator = String(project.createdBy);
     if (!next.includes(creator)) next.push(creator);
     const before = project.members.map(String);
@@ -165,7 +165,7 @@ const updateProject = async (req, res) => {
 };
 
 const deleteProject = async (req, res) => {
-  const project = await getProjectForUser(req.params.id, req.user);
+  const project = await getProjectForUser(req.params.id, req.user, { manage: true });
   const taskIds = (await Task.find({ projectId: project._id }).select('_id').lean()).map((t) => t._id);
   await Promise.all([
     Comment.deleteMany({ taskId: { $in: taskIds } }),
@@ -179,7 +179,7 @@ const deleteProject = async (req, res) => {
 };
 
 const generateShareLink = async (req, res) => {
-  const project = await getProjectForUser(req.params.id, req.user);
+  const project = await getProjectForUser(req.params.id, req.user, { manage: true });
   if (!project.shareId) {
     project.shareId = crypto.randomBytes(16).toString('hex');
     await project.save();
@@ -188,7 +188,7 @@ const generateShareLink = async (req, res) => {
 };
 
 const revokeShareLink = async (req, res) => {
-  const project = await getProjectForUser(req.params.id, req.user);
+  const project = await getProjectForUser(req.params.id, req.user, { manage: true });
   project.shareId = undefined;
   await project.save();
   res.json({ shareId: null });

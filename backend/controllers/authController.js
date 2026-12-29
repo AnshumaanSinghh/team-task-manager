@@ -1,8 +1,7 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
-const Project = require('../models/Project');
 const { httpError } = require('../lib/http');
-const { isAdmin } = require('../lib/access');
+const { adminSignupOpen, directoryFilter } = require('../lib/access');
 
 const generateToken = (id) => jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: '7d' });
 
@@ -25,6 +24,35 @@ const serializeUser = (user, token) => ({
   ...(token ? { token } : {})
 });
 
+const adminSignupClosed = () => httpError(403, 'Admin sign-up is closed. Create a Member account: you can still create and manage your own projects.');
+
+// The very first account of an empty deployment may be an admin. Checking and then
+// inserting is not atomic, so the unique `firstAdmin` index decides between
+// simultaneous claims, and a claim is undone if another admin appeared meanwhile.
+async function createFirstAdmin(fields) {
+  if (await User.exists({})) throw adminSignupClosed();
+  await User.createIndexes(); // an empty database may not have its indexes yet
+
+  let user;
+  try {
+    user = await User.create({ ...fields, role: 'Admin', firstAdmin: true });
+  } catch (error) {
+    if (error.code === 11000) throw adminSignupClosed();
+    throw error;
+  }
+  if (await User.exists({ role: 'Admin', _id: { $ne: user._id } })) {
+    await user.deleteOne();
+    throw adminSignupClosed();
+  }
+  return user;
+}
+
+// Lets the sign-up page offer the Admin role only when the server would accept it.
+const getSignupOptions = async (req, res) => {
+  const firstAdmin = !(await User.exists({}));
+  res.json({ adminSignup: firstAdmin || adminSignupOpen(), firstAdmin });
+};
+
 const registerUser = async (req, res) => {
   const { name, email, password, role } = req.body || {};
 
@@ -44,18 +72,12 @@ const registerUser = async (req, res) => {
   const exists = await User.findOne({ email: cleanEmail });
   if (exists) throw httpError(400, 'User already exists with this email');
 
-  // Admins see every project. ALLOW_ADMIN_SIGNUP=false closes the public route to
-  // that role, except for the very first admin of a new deployment.
-  if (role === 'Admin' && process.env.ALLOW_ADMIN_SIGNUP === 'false' && await User.exists({ role: 'Admin' })) {
-    throw httpError(403, 'Admin sign-up is closed. Create a Member account or ask an existing admin.');
-  }
-
-  const user = await User.create({
-    name: cleanName,
-    email: cleanEmail,
-    password,
-    role: role === 'Admin' ? 'Admin' : 'Member'
-  });
+  // Admins see and can delete every project, so the public route to that role is
+  // closed unless ALLOW_ADMIN_SIGNUP=true.
+  const fields = { name: cleanName, email: cleanEmail, password };
+  const user = role === 'Admin' && !adminSignupOpen()
+    ? await createFirstAdmin(fields)
+    : await User.create({ ...fields, role: role === 'Admin' ? 'Admin' : 'Member' });
 
   res.status(201).json(serializeUser(user, generateToken(user._id)));
 };
@@ -79,15 +101,8 @@ const getMe = async (req, res) => {
 };
 
 const getUsers = async (req, res) => {
-  // Admins pick project members from everyone. Members only see people they share a
-  // project with, so a new account cannot collect every email address.
-  let filter = {};
-  if (!isAdmin(req.user)) {
-    const ids = await Project.distinct('members', { members: req.user._id });
-    filter = { _id: { $in: [...ids, req.user._id] } };
-  }
-  const users = await User.find(filter).select('name email role createdAt').sort({ name: 1 });
+  const users = await User.find(await directoryFilter(req.user)).select('name email role createdAt').sort({ name: 1 });
   res.json(users);
 };
 
-module.exports = { registerUser, loginUser, getMe, getUsers, serializeFocus };
+module.exports = { registerUser, getSignupOptions, loginUser, getMe, getUsers, serializeFocus };
