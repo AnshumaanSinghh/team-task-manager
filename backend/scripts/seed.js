@@ -2,23 +2,28 @@
 //   npm run seed            -> adds demo users + a demo project (skips if they exist)
 // Refuses to run with NODE_ENV=production unless --yes is passed.
 require('dotenv').config({ quiet: true });
+const crypto = require('crypto');
 const mongoose = require('mongoose');
 const User = require('../models/User');
 const Project = require('../models/Project');
 const Task = require('../models/Task');
 const Activity = require('../models/Activity');
 const Comment = require('../models/Comment');
-const { configuredUri } = require('../config/db');
+const { resolveUri } = require('../config/db');
 
 const DAY = 86400000;
 const PASSWORD = 'demo1234';
+// The demo password is public. On a live database an admin with it would let anyone
+// read and delete every project, so the admin gets a random one there.
+const ADMIN_PASSWORD = process.env.NODE_ENV === 'production' ? crypto.randomBytes(12).toString('base64url') : PASSWORD;
+const passwordFor = (person) => (person.role === 'Admin' ? ADMIN_PASSWORD : PASSWORD);
 
 async function main() {
   if (process.env.NODE_ENV === 'production' && !process.argv.includes('--yes')) {
     console.error('Refusing to seed a production database. Pass --yes if you really mean it.');
     process.exit(1);
   }
-  const uri = configuredUri();
+  const uri = resolveUri();
   if (!uri) {
     console.error('Set MONGO_URI first (see backend/.env.example).');
     process.exit(1);
@@ -26,7 +31,7 @@ async function main() {
   await mongoose.connect(uri);
 
   if (await User.exists({ email: 'admin@taskflow.demo' })) {
-    console.log('Demo data already present. Sign in as admin@taskflow.demo / demo1234');
+    console.log('Demo data already present. Nothing was changed.');
     await mongoose.disconnect();
     return;
   }
@@ -38,7 +43,7 @@ async function main() {
     { name: 'Zoya Ali', email: 'zoya@taskflow.demo', role: 'Member' }
   ];
   const users = [];
-  for (const p of people) users.push(await User.create({ ...p, password: PASSWORD }));
+  for (const p of people) users.push(await User.create({ ...p, password: passwordFor(p) }));
   const [aarav, riya, kabir, zoya] = users;
 
   const now = Date.now();
@@ -112,7 +117,7 @@ async function main() {
   void c1;
 
   console.log('Seeded demo data. Sign in with any of:');
-  for (const p of people) console.log(`  ${p.email.padEnd(24)} ${PASSWORD}  (${p.role})`);
+  for (const p of people) console.log(`  ${p.email.padEnd(24)} ${passwordFor(p)}  (${p.role})`);
   await mongoose.disconnect();
 }
 

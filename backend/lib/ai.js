@@ -3,10 +3,11 @@
 // callers fall back to the deterministic parser / planner.
 const TIMEOUT_MS = 12000;
 
+// Defaults checked against each provider's model and deprecation pages in December 2026.
 const MODELS = {
-  groq: () => process.env.GROQ_MODEL || 'llama-3.1-8b-instant',
-  gemini: () => process.env.GEMINI_MODEL || 'gemini-2.5-flash',
-  openrouter: () => process.env.OPENROUTER_MODEL || 'meta-llama/llama-3.3-70b-instruct:free'
+  groq: () => process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
+  gemini: () => process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+  openrouter: () => process.env.OPENROUTER_MODEL || 'openrouter/free'
 };
 
 function parseJsonLoose(text) {

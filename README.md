@@ -97,8 +97,9 @@ To use MongoDB Atlas or a different database locally, copy `backend/.env.example
 | `NODE_ENV` | No | Set `production` on your host |
 | `PORT` | No | Default `5000` |
 | `CORS_ORIGINS` | No | Comma-separated allowed origins. Default allows all. |
+| `ALLOW_ADMIN_SIGNUP` | No | Set to `false` to stop new sign-ups from choosing the Admin role once an admin exists. By default anyone who can reach the sign-up page can become an Admin, and admins see every project. |
 | `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY` | No | Enable AI refinement for Quick Add and the AI Planner |
-| `GROQ_MODEL`, `GEMINI_MODEL`, `OPENROUTER_MODEL` | No | Override the default model for each provider |
+| `GROQ_MODEL`, `GEMINI_MODEL`, `OPENROUTER_MODEL` | No | Override the default models: `openai/gpt-oss-20b`, `gemini-3.5-flash-lite`, `openrouter/free` |
 
 The frontend needs no variables: it calls `/api` on its own origin. Set `VITE_API_URL` only if you want the browser to call an API on another domain directly.
 
@@ -171,7 +172,7 @@ Deploy as two Vercel projects from this repo: the API first, because the fronten
    - change the domain in the `/api/*` rewrite in `frontend/vercel.json` to your API domain and push. This keeps API calls same-origin.
 
    If you change `VITE_API_URL` later, redeploy the frontend: Vite bakes it in at build time.
-4. **Demo data (optional).** `NODE_ENV=production MONGO_URI="<connection string>" npm run seed --prefix backend -- --yes` adds a demo team, with members such as `riya@taskflow.demo` / `demo1234`.
+4. **Demo data (optional).** `NODE_ENV=production MONGO_URI="<connection string>" npm run seed --prefix backend -- --yes` adds a demo team, with members such as `riya@taskflow.demo` / `demo1234`. With `NODE_ENV=production` the demo admin gets a random password, printed once.
 
 Railway or Render work the same way for the API: root directory `backend`, start command `node server.js`, same variables.
 

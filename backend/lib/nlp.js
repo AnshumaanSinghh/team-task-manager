@@ -6,6 +6,8 @@
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const WEEKDAY_ABBR = { sun: 0, mon: 1, tue: 2, tues: 2, wed: 3, thu: 4, thur: 4, thurs: 4, fri: 5, sat: 6 };
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+// Whole month names only: "Decide 3" is not December 3 and "10 marketing emails" is not March 10.
+const MONTH_RE = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
 const NUMBER_WORDS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 const LEAD = '(?:(?:by|on|due|before|until|till)\\s+)?';
 
@@ -53,11 +55,11 @@ function parseDeadline(text, now, tzOffset) {
       day: (m) => ({ y: +m[1], m: +m[2] - 1, d: +m[3] })
     },
     {
-      re: new RegExp(`\\b${LEAD}(${MONTHS.join('|')})[a-z]*\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b`, 'i'),
+      re: new RegExp(`\\b${LEAD}${MONTH_RE}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b`, 'i'),
       day: (m) => rollYear({ y: today.y, m: MONTHS.indexOf(m[1].toLowerCase().slice(0, 3)), d: +m[2] }, today)
     },
     {
-      re: new RegExp(`\\b${LEAD}(\\d{1,2})(?:st|nd|rd|th)?\\s+(${MONTHS.join('|')})[a-z]*\\b`, 'i'),
+      re: new RegExp(`\\b${LEAD}(\\d{1,2})(?:st|nd|rd|th)?\\s+${MONTH_RE}\\b`, 'i'),
       day: (m) => rollYear({ y: today.y, m: MONTHS.indexOf(m[2].toLowerCase().slice(0, 3)), d: +m[1] }, today)
     },
     { re: new RegExp(`\\b${LEAD}(?:today|tonight|eod|end of (?:the )?day)\\b`, 'i'), day: () => today },
@@ -99,10 +101,16 @@ function parseDeadline(text, now, tzOffset) {
     const match = text.match(rule.re);
     if (!match) continue;
     const day = rule.day(match);
-    if (!day || Number.isNaN(new Date(Date.UTC(day.y, day.m, day.d)).getTime())) continue;
+    if (!isRealDay(day)) continue;
     return { deadline: endOfDay(day, tzOffset), matched: match[0] };
   }
   return null;
+}
+
+// Date.UTC rolls "Feb 31" over to March 3; treat impossible dates as no date instead.
+function isRealDay(day) {
+  const t = new Date(Date.UTC(day.y, day.m, day.d));
+  return t.getUTCFullYear() === day.y && t.getUTCMonth() === day.m && t.getUTCDate() === day.d;
 }
 
 function rollYear(day, today) {
@@ -203,4 +211,4 @@ function parseQuickTask(prompt, { now = new Date(), tzOffset = 0, members = [] }
   };
 }
 
-module.exports = { parseQuickTask, parseDeadline, localDay, addDays, endOfDay };
+module.exports = { isRealDay, parseQuickTask, parseDeadline, localDay, addDays, endOfDay };

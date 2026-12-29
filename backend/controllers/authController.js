@@ -1,6 +1,8 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const Project = require('../models/Project');
 const { httpError } = require('../lib/http');
+const { isAdmin } = require('../lib/access');
 
 const generateToken = (id) => jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: '7d' });
 
@@ -42,6 +44,12 @@ const registerUser = async (req, res) => {
   const exists = await User.findOne({ email: cleanEmail });
   if (exists) throw httpError(400, 'User already exists with this email');
 
+  // Admins see every project. ALLOW_ADMIN_SIGNUP=false closes the public route to
+  // that role, except for the very first admin of a new deployment.
+  if (role === 'Admin' && process.env.ALLOW_ADMIN_SIGNUP === 'false' && await User.exists({ role: 'Admin' })) {
+    throw httpError(403, 'Admin sign-up is closed. Create a Member account or ask an existing admin.');
+  }
+
   const user = await User.create({
     name: cleanName,
     email: cleanEmail,
@@ -71,7 +79,14 @@ const getMe = async (req, res) => {
 };
 
 const getUsers = async (req, res) => {
-  const users = await User.find({}).select('name email role createdAt').sort({ name: 1 });
+  // Admins pick project members from everyone. Members only see people they share a
+  // project with, so a new account cannot collect every email address.
+  let filter = {};
+  if (!isAdmin(req.user)) {
+    const ids = await Project.distinct('members', { members: req.user._id });
+    filter = { _id: { $in: [...ids, req.user._id] } };
+  }
+  const users = await User.find(filter).select('name email role createdAt').sort({ name: 1 });
   res.json(users);
 };
 

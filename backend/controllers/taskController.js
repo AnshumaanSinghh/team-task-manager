@@ -9,7 +9,7 @@ const { escapeRegex, cleanString, cleanTags, cleanSubtasks } = require('../lib/t
 const { getProjectForUser, getTaskForUser, visibleProjectIds, isAdmin, sameId, isValidId } = require('../lib/access');
 const { extractMentions } = require('../lib/mentions');
 const { notify } = require('../lib/notify');
-const { parseQuickTask, localDay, addDays, endOfDay } = require('../lib/nlp');
+const { isRealDay, parseQuickTask, localDay, addDays, endOfDay } = require('../lib/nlp');
 const { completeJson, aiConfigured } = require('../lib/ai');
 const { planFromTemplates, sanitisePlan } = require('../lib/planner');
 const { serializeFocus } = require('./authController');
@@ -35,17 +35,19 @@ function parseDeadline(value, { allowPast = false } = {}) {
   return date;
 }
 
-function resolveAssignee(project, value) {
+function resolveAssignee(project, value, current) {
   if (value === null || value === undefined || value === '') return null;
   const id = String(value._id || value);
   if (!isValidId(id)) throw httpError(400, 'Invalid assignee');
+  // Keeping an assignee who has since left the project is fine; choosing one is not.
+  if (sameId(id, current)) return id;
   if (!project.members.some((m) => sameId(m, id))) throw httpError(400, 'Assignee must be a member of this project');
   return id;
 }
 
 async function resolveBlockers(project, ids, taskId) {
   if (!Array.isArray(ids)) return [];
-  const unique = [...new Set(ids.map((id) => String(id._id || id)))].filter((id) => id !== String(taskId));
+  const unique = [...new Set(ids.map((id) => String(id?._id || id)))].filter((id) => id !== String(taskId));
   if (!unique.every(isValidId)) throw httpError(400, 'Invalid blocker id');
   if (unique.length > 10) throw httpError(400, 'A task can have at most 10 blockers');
   const found = await Task.find({ _id: { $in: unique }, projectId: project._id }).select('_id');
@@ -69,6 +71,13 @@ async function resolveBlockers(project, ids, taskId) {
   return unique;
 }
 
+async function assertUnblocked(blockerIds) {
+  const open = await Task.find({ _id: { $in: blockerIds || [] }, status: { $ne: 'Completed' } }).select('title');
+  if (open.length) {
+    throw httpError(409, `Blocked by ${open.map((t) => `"${t.title}"`).join(', ')}. Complete ${open.length === 1 ? 'it' : 'them'} first.`);
+  }
+}
+
 async function buildTaskData(body, project, existing) {
   const data = {};
   if (body.title !== undefined) {
@@ -88,7 +97,7 @@ async function buildTaskData(body, project, existing) {
     const unchanged = existing && new Date(body.deadline).getTime() === new Date(existing.deadline).getTime();
     if (!unchanged) data.deadline = parseDeadline(body.deadline);
   }
-  if (body.assignedTo !== undefined) data.assignedTo = resolveAssignee(project, body.assignedTo);
+  if (body.assignedTo !== undefined) data.assignedTo = resolveAssignee(project, body.assignedTo, existing?.assignedTo);
   if (body.order !== undefined) {
     const order = Number(body.order);
     if (!Number.isFinite(order)) throw httpError(400, 'Invalid order');
@@ -128,7 +137,10 @@ const createTask = async (req, res) => {
   if (body.deadline === undefined) throw httpError(400, 'A valid deadline is required');
 
   const data = await buildTaskData(pick(body, ADMIN_FIELDS), project, null);
-  if (data.status === 'Completed') data.completedAt = new Date();
+  if (data.status === 'Completed') {
+    await assertUnblocked(data.blockedBy);
+    data.completedAt = new Date();
+  }
 
   const task = await Task.create({ ...data, projectId: project._id, createdBy: req.user._id });
 
@@ -178,11 +190,7 @@ const updateTask = async (req, res) => {
   const data = await buildTaskData(pick(body, admin ? ADMIN_FIELDS : MEMBER_FIELDS), project, task);
 
   if (data.status === 'Completed' && task.status !== 'Completed') {
-    const blockerIds = data.blockedBy ?? task.blockedBy;
-    const open = await Task.find({ _id: { $in: blockerIds }, status: { $ne: 'Completed' } }).select('title');
-    if (open.length) {
-      throw httpError(409, `Blocked by ${open.map((t) => `"${t.title}"`).join(', ')}. Complete ${open.length === 1 ? 'it' : 'them'} first.`);
-    }
+    await assertUnblocked(data.blockedBy ?? task.blockedBy);
   }
   if (data.status && data.status !== task.status) {
     data.completedAt = data.status === 'Completed' ? new Date() : null;
@@ -437,7 +445,7 @@ const aiCreateTask = async (req, res) => {
       if (!parsed.deadlineParsed && typeof d.deadline === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.deadline)) {
         const [y, m, day] = d.deadline.split('-').map(Number);
         const date = endOfDay({ y, m: m - 1, d: day }, tz);
-        if (!Number.isNaN(date.getTime()) && date > now) {
+        if (isRealDay({ y, m: m - 1, d: day }) && date > now) {
           parsed.deadline = date;
           parsed.deadlineParsed = true;
         }

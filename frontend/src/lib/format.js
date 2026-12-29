@@ -107,7 +107,9 @@ export const openBlockers = (task, tasks) => {
 export const isMine = (task, user) => String(task.assignedTo?._id || task.assignedTo || '') === String(user?._id);
 
 export function downloadCsv(filename, rows) {
-  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  // A leading = + - @ would run as a formula in Excel or Sheets, so mark it as text.
+  const safe = (v) => (typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : String(v ?? ''));
+  const esc = (v) => `"${safe(v).replace(/"/g, '""')}"`;
   const csv = rows.map((r) => r.map(esc).join(',')).join('\n');
   const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
   const link = document.createElement('a');

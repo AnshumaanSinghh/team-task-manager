@@ -69,6 +69,20 @@ test('quick add: priority words need word boundaries', () => {
   assert.equal(parse('Tidy docs priority low').title, 'Tidy docs');
 });
 
+test('quick add: words that start like a month are not dates', () => {
+  for (const text of ['Decide 3 colour options', 'Send 10 marketing emails', 'Review 3 decks', 'Mark 5 tickets done']) {
+    assert.equal(parse(text).deadlineParsed, false, text);
+    assert.equal(parse(text).title, text);
+  }
+  assert.equal(localDate(parse('Kickoff by November 20th').deadline), '2026-11-20');
+  assert.equal(localDate(parse('Report by 3 Sept').deadline), '2027-09-03');
+});
+
+test('quick add: impossible dates are ignored instead of rolling over', () => {
+  assert.equal(parse('Close books by Feb 31').deadlineParsed, false);
+  assert.equal(parse('Ship on 2026-13-40').deadlineParsed, false);
+});
+
 test('quick add: abbreviations need a preposition', () => {
   assert.equal(parse('Sat down with design').deadlineParsed, false);
   assert.equal(localDate(parse('Review copy by fri').deadline), '2026-11-13');

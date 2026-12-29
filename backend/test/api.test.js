@@ -51,6 +51,23 @@ test('API end to end', { skip: !URI && 'set TEST_MONGO_URI to run' }, async (t) 
   ok(await call('POST', '/auth/login', null, { email: 'mira@test.dev', password: 'secret12' }));
   assert.equal(ok(await call('GET', '/auth/me', mem.token)).email, 'mira@test.dev');
   assert.equal((await call('GET', '/auth/me', 'garbage')).status, 401);
+  // A signed token with a malformed user id is a bad session, not a server error
+  const jwt = require('jsonwebtoken');
+  assert.equal((await call('GET', '/auth/me', jwt.sign({ id: 'nope' }, 'test-secret'))).status, 401);
+  // A database failure must not look like an expired session (the app signs out on 401)
+  const { findById } = User;
+  const { error: logError } = console;
+  console.error = () => {};
+  User.findById = () => ({ select: async () => { throw new Error('connection lost'); } });
+  const outage = await call('GET', '/auth/me', mem.token);
+  User.findById = findById;
+  console.error = logError;
+  assert.equal(outage.status, 500);
+
+  // Admin sign-up can be closed once an admin exists; member sign-up stays open
+  process.env.ALLOW_ADMIN_SIGNUP = 'false';
+  assert.equal((await call('POST', '/auth/signup', null, { name: 'Eve', email: 'eve@test.dev', password: 'secret12', role: 'Admin' })).status, 403);
+  delete process.env.ALLOW_ADMIN_SIGNUP;
 
   // ---------- projects & access control
   assert.equal((await call('POST', '/projects', mem.token, { name: 'X', description: 'Y' })).status, 403);
@@ -65,6 +82,11 @@ test('API end to end', { skip: !URI && 'set TEST_MONGO_URI to run' }, async (t) 
   assert.equal((await call('GET', `/projects/${pid}/pulse`, out.token)).status, 403);
   assert.equal((await call('GET', '/projects/not-an-id', admin.token)).status, 400);
   assert.equal(ok(await call('GET', '/projects', out.token)).length, 0);
+  // The directory: admins see everyone, members only people they share a project with
+  const emails = async (token) => ok(await call('GET', '/auth/users', token)).map((u) => u.email).sort();
+  assert.equal((await emails(admin.token)).length, 3);
+  assert.deepEqual(await emails(mem.token), ['admin@test.dev', 'mira@test.dev']);
+  assert.deepEqual(await emails(out.token), ['omar@test.dev']);
   const listed = ok(await call('GET', '/projects', mem.token));
   assert.equal(listed.length, 1);
   assert.deepEqual(listed[0].stats, { total: 0, completed: 0, inProgress: 0, overdue: 0 });
@@ -94,6 +116,8 @@ test('API end to end', { skip: !URI && 'set TEST_MONGO_URI to run' }, async (t) 
   assert.equal(blocked.status, 409);
   assert.match(blocked.body.message, /Design API/);
   assert.equal((await call('PUT', `/tasks/${a._id}`, admin.token, { blockedBy: [b._id] })).status, 400);
+  assert.equal((await call('PUT', `/tasks/${a._id}`, admin.token, { blockedBy: [null] })).status, 400);
+  assert.equal((await call('POST', '/tasks', admin.token, { title: 'Born done', projectId: pid, deadline: inDays(1), status: 'Completed', blockedBy: [a._id] })).status, 409);
   const doneA = ok(await call('PUT', `/tasks/${a._id}`, mem.token, { status: 'Completed' }));
   assert.ok(doneA.completedAt);
   assert.equal(ok(await call('PUT', `/tasks/${b._id}`, admin.token, { status: 'In Review' })).status, 'In Review');
@@ -203,6 +227,8 @@ test('API end to end', { skip: !URI && 'set TEST_MONGO_URI to run' }, async (t) 
   const removed = ok(await call('PUT', `/projects/${pid}`, admin.token, { members: [] }));
   assert.equal(removed.members.length, 1, 'creator always stays');
   assert.equal((await call('GET', `/projects/${pid}`, mem.token)).status, 403);
+  // A task still owned by someone who left can be saved without reassigning it
+  ok(await call('PUT', `/tasks/${c._id}`, admin.token, { priority: 'High', assignedTo: mem._id }));
   ok(await call('PUT', `/projects/${pid}`, admin.token, { members: [mem._id] }));
 
   ok(await call('DELETE', `/tasks/${a._id}`, admin.token));

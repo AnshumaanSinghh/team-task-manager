@@ -80,4 +80,5 @@ const connectDB = async () => {
 module.exports = connectDB;
 module.exports.explain = explain;
 module.exports.configuredUri = configuredUri;
+module.exports.resolveUri = resolveUri;
 module.exports.DatabaseError = DatabaseError;

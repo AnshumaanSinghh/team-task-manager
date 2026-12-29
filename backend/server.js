@@ -7,7 +7,10 @@ const { errorHandler, notFound } = require('./middleware/errorMiddleware');
 dotenv.config({ quiet: true });
 
 const VERSION = '3.1.0';
-const isProduction = process.env.NODE_ENV === 'production';
+// Hosts set their own variables, so a deployment that forgot NODE_ENV still never
+// falls back to the development secret below, which is public.
+const isProduction = process.env.NODE_ENV === 'production'
+  || Boolean(process.env.VERCEL || process.env.RAILWAY_ENVIRONMENT || process.env.RENDER);
 
 // Development gets a throwaway secret so `npm run dev` just works. Production
 // never does: requests get a clear 503 until JWT_SECRET is configured.
